@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { ruta } from '../dominio/aeropuertos'
+import { formatearDia, formatearHora, haceCuanto } from '../dominio/tiempo'
 import type { EstadoVuelo, ResumenVuelo } from '../tipos'
+import EstadoBadge from './EstadoBadge.vue'
 
-// PENDIENTE (Alonso, RF-07): tabla, filtros, paginación y CSV.
-defineProps<{ vuelos: ResumenVuelo[]; fecha: string; estado: EstadoVuelo | null; cargando: boolean }>()
+const props = defineProps<{ vuelos: ResumenVuelo[]; fecha: string; estado: EstadoVuelo | null; cargando: boolean }>()
 const emit = defineEmits<{
   'update:fecha': [fecha: string]
   'update:estado': [estado: EstadoVuelo | null]
@@ -10,32 +13,186 @@ const emit = defineEmits<{
   actualizar: [vueloId: number]
   verHistorial: [vueloId: number]
 }>()
+
+const filas = computed(() =>
+  [...props.vuelos]
+    .sort((a, b) => a.salidaProgramada.localeCompare(b.salidaProgramada))
+    .map((v) => ({
+      vuelo: v,
+      ruta: ruta(v.origenIata, v.destinoIata),
+      salida: formatearHora(v.salidaProgramada, v.origenIata),
+      dia: formatearDia(v.salidaProgramada, v.origenIata),
+      retraso: v.estadoActual === 'RETRASADO' && v.retrasoMinutos > 0 ? `+${v.retrasoMinutos} min` : '',
+      hora: formatearHora(v.ultimaActualizacion),
+      hace: haceCuanto(v.ultimaActualizacion),
+    })),
+)
 </script>
 
 <template>
-  <section class="pendiente">
-    <strong>TablaOperaciones</strong>: pendiente (Alonso, RF-07), {{ fecha }}, estado: {{ estado ?? 'todos' }},
-    {{ cargando ? 'cargando…' : `${vuelos.length} vuelos` }}
-    <button type="button" @click="emit('refrescar')">Refrescar</button>
-    <ul>
-      <li v-for="v in vuelos" :key="v.vueloId">
-        {{ v.codigoVuelo }} ({{ v.estadoActual }})
-        <button type="button" @click="emit('actualizar', v.vueloId)">Actualizar</button>
-        <button type="button" @click="emit('verHistorial', v.vueloId)">Ver historial</button>
-      </li>
-    </ul>
+  <section class="tabla" aria-labelledby="tabla-titulo">
+    <header class="tabla__cabecera">
+      <div>
+        <h2 id="tabla-titulo">Tablero de operaciones</h2>
+        <p>Estado de los vuelos del día en tiempo real.</p>
+      </div>
+    </header>
+
+    <div class="tabla__marco">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Vuelo</th>
+            <th scope="col">Ruta</th>
+            <th scope="col">Salida programada</th>
+            <th scope="col">Estado operativo</th>
+            <th scope="col">Última actualización</th>
+            <th scope="col"><span class="tabla__solo-lector">Acciones</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="f in filas" :key="f.vuelo.vueloId">
+            <th scope="row" class="tabla__codigo">{{ f.vuelo.codigoVuelo }}</th>
+            <td>
+              <strong>{{ f.vuelo.origenIata }} → {{ f.vuelo.destinoIata }}</strong>
+              <span class="tabla__secundario">{{ f.ruta }}</span>
+            </td>
+            <td>
+              <strong :class="{ 'tabla__tachado': f.vuelo.estadoActual === 'CANCELADO' }">{{ f.salida }}</strong>
+              <span class="tabla__secundario">{{ f.dia }}, hora local</span>
+              <span v-if="f.retraso" class="tabla__retraso">{{ f.retraso }}</span>
+            </td>
+            <td><EstadoBadge :estado="f.vuelo.estadoActual" /></td>
+            <td>
+              {{ f.hora }}
+              <span class="tabla__secundario">{{ f.hace }}</span>
+            </td>
+            <td class="tabla__acciones">
+              <button type="button" class="tabla__boton" @click="emit('actualizar', f.vuelo.vueloId)">
+                Actualizar<span class="tabla__solo-lector"> {{ f.vuelo.codigoVuelo }}</span>
+              </button>
+              <button type="button" class="tabla__boton tabla__boton--secundario" @click="emit('verHistorial', f.vuelo.vueloId)">
+                Historial<span class="tabla__solo-lector"> de {{ f.vuelo.codigoVuelo }}</span>
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-if="!cargando && !filas.length" class="tabla__vacio">No hay vuelos para mostrar.</p>
+      <p v-if="cargando" class="tabla__vacio" role="status">Cargando vuelos…</p>
+    </div>
   </section>
 </template>
 
 <style scoped>
-.pendiente {
-  border: 2px dashed #9aa8b8;
-  border-radius: 8px;
-  padding: 0.75rem 1rem;
-  color: #475569;
+.tabla {
+  display: grid;
+  gap: 1rem;
+  border: 1px solid #dbe3ee;
+  border-radius: 12px;
+  padding: 1.25rem;
+  background: #fff;
+}
+.tabla__cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+.tabla__cabecera h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  color: #0b2c5f;
+}
+.tabla__cabecera p {
+  margin: 0.2rem 0 0;
+  font-size: 0.85rem;
+  color: #64748b;
+}
+.tabla__marco {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+th,
+td {
+  border-bottom: 1px solid #edf1f7;
+  padding: 0.65rem 0.75rem;
+  text-align: left;
+  vertical-align: middle;
+}
+thead th {
+  border-bottom-color: #dbe3ee;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #64748b;
+}
+tbody tr:hover {
   background: #f8fafc;
 }
-.pendiente strong {
-  color: #1e293b;
+td strong {
+  color: #0b2c5f;
+}
+.tabla__codigo {
+  font-weight: 700;
+  white-space: nowrap;
+  color: #005ce6;
+}
+.tabla__secundario {
+  display: block;
+  font-size: 0.75rem;
+  color: #64748b;
+}
+.tabla__retraso {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #8a5200;
+}
+.tabla__tachado {
+  text-decoration: line-through;
+  color: #a12727 !important;
+}
+.tabla__acciones {
+  white-space: nowrap;
+  text-align: right;
+}
+.tabla__boton {
+  border: 1px solid #005ce6;
+  border-radius: 6px;
+  padding: 0.3rem 0.75rem;
+  background: #005ce6;
+  color: #fff;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tabla__boton + .tabla__boton {
+  margin-left: 0.4rem;
+}
+.tabla__boton--secundario {
+  border-color: #94a3b8;
+  background: #fff;
+  color: #0b2c5f;
+}
+.tabla__vacio {
+  margin: 0;
+  padding: 1rem 0.75rem;
+  color: #64748b;
+}
+.tabla__solo-lector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 </style>
