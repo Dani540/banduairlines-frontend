@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { ruta } from '../dominio/aeropuertos'
 import { ESTADOS, ETIQUETA_ESTADO } from '../dominio/estados'
 import { formatearDia, formatearHora, haceCuanto } from '../dominio/tiempo'
@@ -41,6 +41,25 @@ const filas = computed(() =>
       hace: haceCuanto(v.ultimaActualizacion),
     })),
 )
+
+const TAMANOS = [5, 10, 25, 50]
+const idTamano = useId()
+const tamano = ref(10)
+const pagina = ref(1)
+
+const totalPaginas = computed(() => Math.max(1, Math.ceil(filas.value.length / tamano.value)))
+const desde = computed(() => (pagina.value - 1) * tamano.value)
+const filasPagina = computed(() => filas.value.slice(desde.value, desde.value + tamano.value))
+const rango = computed(() => {
+  const total = filas.value.length
+  if (!total) return 'Sin vuelos'
+  return `Mostrando ${desde.value + 1} a ${Math.min(desde.value + tamano.value, total)} de ${total} vuelos`
+})
+
+// Con otra fecha, otro estado u otro tamaño se vuelve a la primera página.
+watch([() => props.fecha, () => props.estado, tamano], () => (pagina.value = 1))
+// Si un refresco trae menos vuelos, la página no queda fuera de rango.
+watch(totalPaginas, (total) => (pagina.value = Math.min(pagina.value, total)))
 </script>
 
 <template>
@@ -87,7 +106,7 @@ const filas = computed(() =>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="f in filas" :key="f.vuelo.vueloId">
+          <tr v-for="f in filasPagina" :key="f.vuelo.vueloId">
             <th scope="row" class="tabla__codigo">{{ f.vuelo.codigoVuelo }}</th>
             <td>
               <strong>{{ f.vuelo.origenIata }} → {{ f.vuelo.destinoIata }}</strong>
@@ -117,6 +136,25 @@ const filas = computed(() =>
       <p v-if="!cargando && !filas.length" class="tabla__vacio">No hay vuelos para mostrar.</p>
       <p v-if="cargando" class="tabla__vacio" role="status">Cargando vuelos…</p>
     </div>
+
+    <nav class="tabla__paginacion" aria-label="Paginación de vuelos">
+      <p role="status">{{ rango }}</p>
+      <div class="tabla__tamano">
+        <label :for="idTamano">Vuelos por página</label>
+        <select :id="idTamano" v-model.number="tamano">
+          <option v-for="t in TAMANOS" :key="t" :value="t">{{ t }}</option>
+        </select>
+      </div>
+      <div class="tabla__paginas">
+        <button type="button" class="tabla__pagina" :disabled="pagina <= 1" @click="pagina--">
+          Anterior
+        </button>
+        <span>Página {{ pagina }} de {{ totalPaginas }}</span>
+        <button type="button" class="tabla__pagina" :disabled="pagina >= totalPaginas" @click="pagina++">
+          Siguiente
+        </button>
+      </div>
+    </nav>
   </section>
 </template>
 
@@ -249,6 +287,45 @@ td strong {
 .tabla__boton:disabled {
   opacity: 0.7;
   cursor: progress;
+}
+.tabla__paginacion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  font-size: 0.85rem;
+  color: #475569;
+}
+.tabla__paginacion p {
+  margin: 0;
+}
+.tabla__tamano,
+.tabla__paginas {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.tabla__tamano select {
+  border: 1px solid #d0d9e6;
+  border-radius: 6px;
+  padding: 0.2rem 0.4rem;
+  background: #fff;
+  font: inherit;
+}
+.tabla__pagina {
+  border: 1px solid #d0d9e6;
+  border-radius: 6px;
+  padding: 0.3rem 0.75rem;
+  background: #fff;
+  color: #0b2c5f;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tabla__pagina:disabled {
+  color: #94a3b8;
+  cursor: not-allowed;
 }
 .tabla__vacio {
   margin: 0;
