@@ -3,8 +3,7 @@ import { computed } from 'vue'
 import type { EstadoVuelo, ResumenVuelo } from '../tipos'
 
 const props = defineProps<{ vuelos: ResumenVuelo[] }>()
-// Se usa al hacer clic en un indicador para filtrar la tabla.
-defineEmits<{ filtrar: [estado: EstadoVuelo | null] }>()
+const emit = defineEmits<{ filtrar: [estado: EstadoVuelo | null] }>()
 
 type Tono = 'total' | 'vuelo' | 'demora' | 'cancelado'
 
@@ -14,6 +13,8 @@ interface Indicador {
   valor: number
   unidad: string
   detalle: string
+  /** Estado con el que se filtra la tabla al elegir el indicador; null muestra todos. */
+  filtro: EstadoVuelo | null
 }
 
 function porcentaje(parte: number, total: number): string {
@@ -42,6 +43,7 @@ const indicadores = computed<Indicador[]>(() => {
       valor: total,
       unidad: plural(total, 'vuelo', 'vuelos'),
       detalle: `${cuenta('ATERRIZADO')} ${plural(cuenta('ATERRIZADO'), 'aterrizado', 'aterrizados')}`,
+      filtro: null,
     },
     {
       tono: 'vuelo',
@@ -49,6 +51,7 @@ const indicadores = computed<Indicador[]>(() => {
       valor: enVuelo,
       unidad: porcentaje(enVuelo, total),
       detalle: despegando ? `${despegando} despegando` : 'Ninguno despegando',
+      filtro: 'EN_VUELO',
     },
     {
       tono: 'demora',
@@ -56,6 +59,7 @@ const indicadores = computed<Indicador[]>(() => {
       valor: retrasados.length,
       unidad: porcentaje(retrasados.length, total),
       detalle: retrasados.length ? `Retraso promedio de ${promedio} min` : 'Sin demoras',
+      filtro: 'RETRASADO',
     },
     {
       tono: 'cancelado',
@@ -63,6 +67,7 @@ const indicadores = computed<Indicador[]>(() => {
       valor: cancelados,
       unidad: porcentaje(cancelados, total),
       detalle: cancelados ? `${cancelados} ${plural(cancelados, 'vuelo cancelado', 'vuelos cancelados')}` : 'Sin cancelaciones',
+      filtro: 'CANCELADO',
     },
   ]
 })
@@ -70,14 +75,23 @@ const indicadores = computed<Indicador[]>(() => {
 
 <template>
   <section class="resumen" aria-label="Resumen de operaciones del día">
-    <article v-for="i in indicadores" :key="i.tono" class="resumen__indicador" :class="`resumen__indicador--${i.tono}`">
-      <h2 class="resumen__titulo">{{ i.titulo }}</h2>
-      <p class="resumen__valor">
+    <!-- Cada indicador es un botón: solo admite contenido en línea, por eso usa span. -->
+    <button
+      v-for="i in indicadores"
+      :key="i.tono"
+      type="button"
+      class="resumen__indicador"
+      :class="`resumen__indicador--${i.tono}`"
+      :title="i.filtro ? 'Mostrar estos vuelos en la tabla' : 'Mostrar todos los vuelos en la tabla'"
+      @click="emit('filtrar', i.filtro)"
+    >
+      <span class="resumen__titulo">{{ i.titulo }}</span>
+      <span class="resumen__valor">
         <strong>{{ i.valor }}</strong>
         <span>{{ i.unidad }}</span>
-      </p>
-      <p class="resumen__detalle">{{ i.detalle }}</p>
-    </article>
+      </span>
+      <span class="resumen__detalle">{{ i.detalle }}</span>
+    </button>
   </section>
 </template>
 
@@ -95,13 +109,22 @@ const indicadores = computed<Indicador[]>(() => {
   border-radius: 12px;
   padding: 1rem 1.1rem;
   background: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.resumen__indicador:hover {
+  border-color: var(--acento);
+}
+.resumen__indicador:focus-visible {
+  outline: 2px solid #005ce6;
+  outline-offset: 2px;
 }
 .resumen__indicador--total { --acento: #0f2744; --valor: #0b2c5f; }
 .resumen__indicador--vuelo { --acento: #1f4fbf; --valor: #1f4fbf; }
 .resumen__indicador--demora { --acento: #d98a00; --valor: #8a5200; }
 .resumen__indicador--cancelado { --acento: #c62828; --valor: #a12727; }
 .resumen__titulo {
-  margin: 0;
   font-size: 0.7rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -111,7 +134,6 @@ const indicadores = computed<Indicador[]>(() => {
   display: flex;
   align-items: baseline;
   gap: 0.4rem;
-  margin: 0;
 }
 .resumen__valor strong {
   font-size: 2rem;
@@ -124,7 +146,6 @@ const indicadores = computed<Indicador[]>(() => {
   color: var(--valor);
 }
 .resumen__detalle {
-  margin: 0;
   font-size: 0.8rem;
   color: #64748b;
 }
