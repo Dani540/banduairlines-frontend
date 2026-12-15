@@ -1,13 +1,41 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { ESTADOS, ETIQUETA_ESTADO } from '../dominio/estados'
+import { fechaChile } from '../dominio/tiempo'
 import type { EstadoVuelo, ResumenVuelo } from '../tipos'
 import TarjetaVuelo from './TarjetaVuelo.vue'
 
 const props = defineProps<{ vuelos: ResumenVuelo[]; seleccionado: number | null }>()
 const emit = defineEmits<{ seleccionar: [vueloId: number] }>()
 
+type Orden = 'salida' | 'actualizacion' | 'codigo'
+
+const ORDENES: { valor: Orden; etiqueta: string }[] = [
+  { valor: 'salida', etiqueta: 'Salida más próxima' },
+  { valor: 'actualizacion', etiqueta: 'Actualización más reciente' },
+  { valor: 'codigo', etiqueta: 'Código de vuelo' },
+]
+
+// Las fechas del backend ("YYYY-MM-DDTHH:mm:ss", hora de Chile) se ordenan bien como texto.
+// Primero las salidas por venir, de la más cercana a la más lejana; después las pasadas, de la más reciente.
+function porSalida(a: ResumenVuelo, b: ResumenVuelo): number {
+  const ahora = fechaChile(new Date())
+  const aPasada = a.salidaProgramada < ahora
+  const bPasada = b.salidaProgramada < ahora
+  if (aPasada !== bPasada) return aPasada ? 1 : -1
+  const orden = a.salidaProgramada.localeCompare(b.salidaProgramada)
+  return aPasada ? -orden : orden
+}
+
+const COMPARAR: Record<Orden, (a: ResumenVuelo, b: ResumenVuelo) => number> = {
+  salida: porSalida,
+  actualizacion: (a, b) => b.ultimaActualizacion.localeCompare(a.ultimaActualizacion),
+  codigo: (a, b) => a.codigoVuelo.localeCompare(b.codigoVuelo, 'es', { numeric: true }),
+}
+
+const idOrden = useId()
 const filtro = ref<EstadoVuelo | null>(null)
+const orden = ref<Orden>('salida')
 
 const conteo = computed(() => {
   const total = new Map<EstadoVuelo, number>()
@@ -25,12 +53,19 @@ const opciones = computed(() =>
 )
 
 const visibles = computed(() =>
-  filtro.value ? props.vuelos.filter((v) => v.estadoActual === filtro.value) : props.vuelos,
+  props.vuelos.filter((v) => !filtro.value || v.estadoActual === filtro.value).sort(COMPARAR[orden.value]),
 )
 </script>
 
 <template>
   <section class="lista" aria-label="Lista de vuelos">
+    <div class="lista__orden">
+      <label :for="idOrden">Ordenar por</label>
+      <select :id="idOrden" v-model="orden">
+        <option v-for="o in ORDENES" :key="o.valor" :value="o.valor">{{ o.etiqueta }}</option>
+      </select>
+    </div>
+
     <div class="lista__filtros" role="group" aria-label="Filtrar por estado">
       <button type="button" class="lista__chip" :aria-pressed="filtro === null" @click="filtro = null">
         Todos <span>{{ vuelos.length }}</span>
@@ -72,6 +107,23 @@ const visibles = computed(() =>
 .lista {
   display: grid;
   gap: 0.75rem;
+}
+.lista__orden {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: #64748b;
+}
+.lista__orden select {
+  border: 1px solid #d0d9e6;
+  border-radius: 6px;
+  padding: 0.2rem 0.4rem;
+  background: #fff;
+  color: #0b2c5f;
+  font: inherit;
+  font-weight: 600;
 }
 .lista__filtros {
   display: flex;
