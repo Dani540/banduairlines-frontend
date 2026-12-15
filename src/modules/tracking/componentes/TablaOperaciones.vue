@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { ruta } from '../dominio/aeropuertos'
+import { ESTADOS, ETIQUETA_ESTADO } from '../dominio/estados'
 import { formatearDia, formatearHora, haceCuanto } from '../dominio/tiempo'
 import type { EstadoVuelo, ResumenVuelo } from '../tipos'
 import EstadoBadge from './EstadoBadge.vue'
@@ -13,6 +14,19 @@ const emit = defineEmits<{
   actualizar: [vueloId: number]
   verHistorial: [vueloId: number]
 }>()
+
+const idFecha = useId()
+const idEstado = useId()
+
+// Si se borra el campo, vuelve a la fecha vigente en vez de consultar un día vacío.
+function cambiarFecha(campo: HTMLInputElement) {
+  if (campo.value) emit('update:fecha', campo.value)
+  else campo.value = props.fecha
+}
+
+function cambiarEstado(valor: string) {
+  emit('update:estado', valor ? (valor as EstadoVuelo) : null)
+}
 
 const filas = computed(() =>
   [...props.vuelos]
@@ -36,7 +50,29 @@ const filas = computed(() =>
         <h2 id="tabla-titulo">Tablero de operaciones</h2>
         <p>Estado de los vuelos del día en tiempo real.</p>
       </div>
+      <button type="button" class="tabla__boton tabla__boton--secundario" :disabled="cargando" @click="emit('refrescar')">
+        {{ cargando ? 'Actualizando…' : 'Refrescar' }}
+      </button>
     </header>
+
+    <div class="tabla__filtros">
+      <div class="tabla__campo">
+        <label :for="idFecha">Fecha operacional</label>
+        <input
+          :id="idFecha"
+          type="date"
+          :value="fecha"
+          @change="cambiarFecha($event.target as HTMLInputElement)"
+        />
+      </div>
+      <div class="tabla__campo">
+        <label :for="idEstado">Estado operativo</label>
+        <select :id="idEstado" :value="estado ?? ''" @change="cambiarEstado(($event.target as HTMLSelectElement).value)">
+          <option value="">Todos</option>
+          <option v-for="e in ESTADOS" :key="e" :value="e">{{ ETIQUETA_ESTADO[e] }}</option>
+        </select>
+      </div>
+    </div>
 
     <div class="tabla__marco">
       <table>
@@ -110,6 +146,34 @@ const filas = computed(() =>
   font-size: 0.85rem;
   color: #64748b;
 }
+.tabla__filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  background: #eff4ff;
+}
+.tabla__campo {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 12rem;
+}
+.tabla__campo label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #475569;
+}
+.tabla__campo input,
+.tabla__campo select {
+  height: 2.2rem;
+  border: 1px solid #d9d9d9;
+  border-radius: 6px;
+  padding: 0 0.5rem;
+  background: #fff;
+  font: inherit;
+}
 .tabla__marco {
   overflow-x: auto;
 }
@@ -181,6 +245,10 @@ td strong {
   border-color: #94a3b8;
   background: #fff;
   color: #0b2c5f;
+}
+.tabla__boton:disabled {
+  opacity: 0.7;
+  cursor: progress;
 }
 .tabla__vacio {
   margin: 0;
