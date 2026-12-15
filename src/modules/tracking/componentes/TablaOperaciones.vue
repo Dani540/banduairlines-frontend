@@ -56,6 +56,38 @@ const rango = computed(() => {
   return `Mostrando ${desde.value + 1} a ${Math.min(desde.value + tamano.value, total)} de ${total} vuelos`
 })
 
+// Punto y coma y BOM para que Excel en español separe columnas y lea los acentos.
+function celda(valor: string | number): string {
+  let texto = String(valor)
+  // Evita que una hoja de cálculo interprete el texto como fórmula.
+  if (/^[=+\-@]/.test(texto)) texto = `'${texto}`
+  return /[";\n]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto
+}
+
+function exportarCsv() {
+  const encabezado = ['Vuelo', 'Origen', 'Destino', 'Salida programada (hora de Chile)', 'Estado', 'Retraso (min)', 'Última actualización (hora de Chile)']
+  const lineas = filas.value.map(({ vuelo: v }) =>
+    [
+      v.codigoVuelo,
+      v.origenIata,
+      v.destinoIata,
+      v.salidaProgramada.replace('T', ' '),
+      ETIQUETA_ESTADO[v.estadoActual],
+      v.retrasoMinutos,
+      v.ultimaActualizacion.replace('T', ' '),
+    ]
+      .map(celda)
+      .join(';'),
+  )
+  const contenido = `﻿${[encabezado.map(celda).join(';'), ...lineas].join('\r\n')}`
+  const url = URL.createObjectURL(new Blob([contenido], { type: 'text/csv;charset=utf-8' }))
+  const enlace = document.createElement('a')
+  enlace.href = url
+  enlace.download = `tablero-${props.fecha}${props.estado ? `-${props.estado.toLowerCase()}` : ''}.csv`
+  enlace.click()
+  URL.revokeObjectURL(url)
+}
+
 // Con otra fecha, otro estado u otro tamaño se vuelve a la primera página.
 watch([() => props.fecha, () => props.estado, tamano], () => (pagina.value = 1))
 // Si un refresco trae menos vuelos, la página no queda fuera de rango.
@@ -69,9 +101,14 @@ watch(totalPaginas, (total) => (pagina.value = Math.min(pagina.value, total)))
         <h2 id="tabla-titulo">Tablero de operaciones</h2>
         <p>Estado de los vuelos del día en tiempo real.</p>
       </div>
-      <button type="button" class="tabla__boton tabla__boton--secundario" :disabled="cargando" @click="emit('refrescar')">
-        {{ cargando ? 'Actualizando…' : 'Refrescar' }}
-      </button>
+      <div class="tabla__herramientas">
+        <button type="button" class="tabla__boton tabla__boton--secundario" :disabled="!filas.length" @click="exportarCsv">
+          Exportar CSV
+        </button>
+        <button type="button" class="tabla__boton tabla__boton--secundario" :disabled="cargando" @click="emit('refrescar')">
+          {{ cargando ? 'Actualizando…' : 'Refrescar' }}
+        </button>
+      </div>
     </header>
 
     <div class="tabla__filtros">
@@ -183,6 +220,10 @@ watch(totalPaginas, (total) => (pagina.value = Math.min(pagina.value, total)))
   margin: 0.2rem 0 0;
   font-size: 0.85rem;
   color: #64748b;
+}
+.tabla__herramientas {
+  display: flex;
+  gap: 0.4rem;
 }
 .tabla__filtros {
   display: flex;
