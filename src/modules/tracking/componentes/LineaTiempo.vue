@@ -5,6 +5,8 @@ import type { EventoEstado, OrigenEvento } from '../tipos'
 
 // El historial ya llega del más reciente al más antiguo.
 defineProps<{ historial: EventoEstado[] }>()
+// Como en el Figma, el próximo hito encabeza la línea; lo aporta el inspector.
+defineSlots<{ proximo?(): unknown }>()
 
 const ORIGEN: Record<OrigenEvento, string> = { SISTEMA: 'Sistema', MANUAL: 'Manual' }
 
@@ -22,6 +24,10 @@ function esAlerta(evento: EventoEstado): boolean {
     </header>
 
     <ol v-if="historial.length">
+      <li v-if="$slots.proximo" class="linea__nodo linea__nodo--proximo">
+        <span class="linea__punto" aria-hidden="true" />
+        <div class="linea__proximo"><slot name="proximo" /></div>
+      </li>
       <li
         v-for="(evento, i) in historial"
         :key="evento.idEvento"
@@ -116,6 +122,18 @@ ol {
 }
 .linea__nodo--alerta .linea__punto {
   background: #0f172a;
+}
+.linea__nodo--proximo .linea__punto {
+  border: 2px solid #fff;
+  box-sizing: border-box;
+  background: #005ce6;
+  box-shadow: 0 0 0 1px #005ce6;
+}
+.linea__proximo {
+  grid-column: 2 / -1;
+  border-radius: 8px;
+  padding: 0.6rem 0.75rem;
+  background: #eff4ff;
 }
 .linea__titulo,
 .linea__detalle {
